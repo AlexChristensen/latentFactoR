@@ -22,15 +22,18 @@
 #'
 #' The true model includes the non-zero loadings (cross-loadings are set to
 #' zero unless \code{leave_cross_loadings = TRUE}), the non-zero factor
-#' correlations, and the uniquenesses. Correlated residuals from
-#' \code{\link[latentFactoR]{add_local_dependence}} are \emph{not} parameters
-#' of the true model, so local dependence counts as part of the population
-#' error (for \code{method = "cb"}, the added error is orthogonal to the scores
-#' at the matrix implied by the true model without local dependence). The error added by
-#' the method is solved so that the \emph{total} misfit (local dependence plus
-#' added error) equals \code{fit_value}. If local dependence alone already
-#' fits worse than \code{fit_value}, no further error is added and a warning
-#' is given
+#' correlations, and the uniquenesses. Local dependence from
+#' \code{\link[latentFactoR]{add_local_dependence}} (correlated residuals)
+#' is a separate source of misfit from population error and is part of the
+#' true model: the correlated residuals are free parameters of the true model
+#' (they use degrees of freedom). The population correlation matrix with local
+#' dependence is the population that the error is added to, so each
+#' \code{method} retains its usual meaning (e.g., \code{"cb"} recovers the
+#' true parameters, including the correlated residuals, exactly) and
+#' \code{fit_value} is the misfit from the \emph{error only}, independent of
+#' how much local dependence there is. The fit of the model that
+#' \emph{ignores} local dependence is also returned
+#' (\code{population_error$fit_ld_ignored})
 #'
 #' The fit indices are population values (infinite sample size) computed from
 #' the maximum likelihood discrepancy \eqn{F} between the population
@@ -66,8 +69,7 @@
 #' that is orthogonal to the maximum likelihood score of every free parameter of
 #' the true model, so the true model remains the best-fitting model of the
 #' population correlation matrix with error (the true parameters are recovered
-#' exactly). When there is local dependence, it counts as error so the true
-#' parameters are only approximately recovered
+#' exactly, including the correlated residuals from local dependence)
 #'
 #' \item \code{"tkl"} --- Tucker, Koopman, and Linn (1969). Error is
 #' the contribution of many random minor factors whose loadings decay
@@ -210,6 +212,19 @@
 #' \item \code{fit} --- Named vector of all fit indices (\code{CFI},
 #' \code{TLI}, \code{RMSEA}, and \code{SRMR}) achieved
 #'
+#' \item \code{df} --- Degrees of freedom of the true model (local dependence
+#' parameters use degrees of freedom)
+#'
+#' \item \code{fit_ld_ignored} --- Named vector of fit indices of the model that
+#' ignores local dependence (uniquenesses only) fit to the population
+#' correlation matrix with error (equal to \code{fit} when there is no local
+#' dependence)
+#'
+#' \item \code{fit_ld_only} --- Named vector of fit indices of the model that
+#' ignores local dependence fit to the population correlation matrix
+#' \emph{before} error was added (misfit from local dependence alone).
+#' \code{NULL} when there is no local dependence
+#'
 #' \item \code{delta} --- Minimum of the (maximum likelihood) discrepancy
 #' function corresponding to the achieved fit
 #'
@@ -341,7 +356,7 @@
 #' @export
 #'
 # Add population error to simulated data ----
-# Updated 27.11.2026
+# Updated 03.12.2026
 add_population_error <- function(
     lf_object,
     method = c("cb", "tkl", "wb", "hb"),
@@ -375,12 +390,14 @@ add_population_error <- function(
 
   # Obtain true model
   model <- true_model(lf_object, leave_cross_loadings)
-  parts <- factor_model_parts(model$loadings, model$phi, model$psi)
 
-  # Misfit already in the population matrix (local dependence is error)
-  parts$baseline_misfit <- any(model$residuals != 0)
+  # Local dependence is a free parameter of the true model (the error is the
+  # only misfit); the model that ignores local dependence (uniquenesses are
+  # the only residual parameters) describes the fit without it
+  parts_ignored <- factor_model_parts(model$loadings, model$phi, model$psi)
+  parts <- factor_model_parts(model$loadings, model$phi, model$psi_full)
+  local_dependence <- any(model$residuals != 0)
   R <- model$R
-  nodes <- ncol(R)
 
   # Check for identification (e.g., cross-loadings on every variable
   # kept with `leave_cross_loadings = TRUE` allow rotation)
@@ -401,7 +418,8 @@ add_population_error <- function(
       paste(
         "The true model has no degrees of freedom (the model is saturated or",
         "not identified) so population error cannot be added.",
-        "\n\nUse a model with fewer parameters (e.g., more variables per factor)"
+        "\n\nUse a model with fewer parameters (e.g., more variables per factor",
+        "or less local dependence, which uses degrees of freedom)"
       ), call. = FALSE
     )
   }
@@ -410,10 +428,7 @@ add_population_error <- function(
   if(method == "cb"){
 
     # Space of errors that leave the true model as the minimizer
-    # (local dependence is error, so the error is orthogonal to the scores
-    # at the correlation matrix implied by the true model without it)
-    preparation <- CB_prepare(R - model$residuals, parts)
-    preparation$base <- R
+    preparation <- CB_prepare(R, parts)
 
     # Check for room for error
     if(preparation$dimension < 1){
@@ -501,17 +516,7 @@ add_population_error <- function(
   # Check for convergence
   if(best_difference > tolerance){
 
-    if(isTRUE(parts$baseline_misfit)){
-      warning(
-        paste0(
-          "Local dependence in the population correlation matrix counts as ",
-          "error and may already exceed the target ", metric, " = ", target,
-          " (or the error needed is out of range). ",
-          "Using the solution with the closest ", metric, " = ",
-          round(best$fit[[metric]], 4), "."
-        ), call. = FALSE
-      )
-    }else warning(
+    warning(
       paste0(
         "Convergence counter has exceeded its limit. ",
         "There were issues converging to the target ", metric, " = ", target,
@@ -556,6 +561,30 @@ add_population_error <- function(
   fit_vector <- unlist(best$fit[c("CFI", "TLI", "RMSEA", "SRMR")])
   names(fit_vector) <- c("CFI", "TLI", "RMSEA", "SRMR")
 
+  # Fit indices as a named vector (missing if the model could not be fit)
+  fit_named <- function(fit){
+    values <- if(isTRUE(fit$valid)){
+      unlist(fit[c("CFI", "TLI", "RMSEA", "SRMR")])
+    }else{
+      rep(NA_real_, 4)
+    }
+    names(values) <- c("CFI", "TLI", "RMSEA", "SRMR")
+    values
+  }
+
+  # Fit of the model that ignores local dependence
+  fit_ld_ignored <- if(local_dependence){
+    fit_named(refit_indices(R_population, parts_ignored))
+  }else{
+    fit_vector
+  }
+
+  # Fit of the model that ignores local dependence to the population
+  # correlation matrix without error (misfit from local dependence alone)
+  fit_ld_only <- if(local_dependence){
+    fit_named(refit_indices(R, parts_ignored))
+  }
+
   # Obtain error
   error <- R_population - R
 
@@ -575,6 +604,9 @@ add_population_error <- function(
       fit_value = target,
       achieved = unname(fit_vector[metric]),
       fit = fit_vector,
+      df = parts$df,
+      fit_ld_ignored = fit_ld_ignored,
+      fit_ld_only = fit_ld_only,
       delta = best$fit$discrepancy,
       error = error,
       max_error = max(abs(error)),
@@ -625,7 +657,7 @@ add_population_error <- function(
 
 # Input checking ----
 #' @noRd
-# Updated 20.11.2026
+# Updated 03.12.2026
 add_population_error_errors <- function(
     lf_object, method, metric, fit_value,
     tolerance, max_iterations, control, leave_cross_loadings,

@@ -20,10 +20,12 @@
 # uniquenesses/residuals, and population correlation matrix)
 # from a {latentFactoR} object. Correlated residuals (e.g., from
 # `add_local_dependence`) are the part of the population correlation matrix
-# that is not explained by the factors. They are not parameters of the true
-# model so they count as population error (they are in the population
-# matrix, `R`, and `residuals` but `psi` is diagonal). Method factors (from
-# `add_method_factors`) are part of the true model
+# that is not explained by the factors. They are returned in `residuals` (and
+# are in the population matrix, `R`). `psi` is the diagonal matrix of
+# uniquenesses (the model that ignores local dependence) and `psi_full` also
+# has the correlated residuals (the true model, in which local dependence is
+# a free parameter). Method factors (from `add_method_factors`) are part of the
+# true model
 # Updated 03.12.2026
 true_model <- function(lf_object, leave_cross_loadings = FALSE)
 {
@@ -34,11 +36,16 @@ true_model <- function(lf_object, leave_cross_loadings = FALSE)
   phi <- parameters$factor_correlations
   substantive <- parameters$factors
 
-  # Correlated residuals: population correlations not explained by the
-  # factors (computed with the generating loadings, before any
-  # cross-loadings are removed from the true model)
-  psi <- lf_object$population_correlation -
-    loadings %*% tcrossprod(phi, loadings)
+  # Correlated residuals: residual covariances from local dependence
+  # (stored by `add_local_dependence`); otherwise, population correlations
+  # not explained by the factors (computed with the generating loadings,
+  # before any cross-loadings are removed from the true model)
+  if(!is.null(lf_object$local_dependence)){
+    psi <- lf_object$local_dependence
+  }else{
+    psi <- lf_object$population_correlation -
+      loadings %*% tcrossprod(phi, loadings)
+  }
   diag(psi) <- 0
   psi[abs(psi) < 1e-10] <- 0
   psi <- unname(psi)
@@ -118,19 +125,23 @@ true_model <- function(lf_object, leave_cross_loadings = FALSE)
   R <- common + psi
   diag(R) <- 1
 
-  # Local dependence as error: only uniquenesses are parameters of the model
-  psi <- diag(diag(psi), nrow = nrow(psi))
+  # Uniquenesses and correlated residuals
+  psi_full <- psi
+
+  # Uniquenesses only
+  psi <- diag(diag(psi_full), nrow = nrow(psi_full))
 
   # Add names
   names <- variable_names(nrow(R))
   dimnames(R) <- list(names, names)
   loadings <- unname(loadings); phi <- unname(phi)
   residuals <- unname(residuals); psi <- unname(psi)
+  psi_full <- unname(psi_full)
 
   # Return true model
   return(
     list(
-      loadings = loadings, phi = phi, psi = psi,
+      loadings = loadings, phi = phi, psi = psi, psi_full = psi_full,
       residuals = residuals, R = R
     )
   )
@@ -722,7 +733,7 @@ warm_refit <- function(population, parts)
 # Updated 20.11.2026
 solve_scalar <- function(
     FUN, lower, upper, metric, target, steps = 10, tolerance = 1e-10,
-    spacing = c("geometric", "linear"), evaluate_lower = FALSE
+    spacing = c("geometric", "linear")
 )
 {
 
@@ -770,18 +781,6 @@ solve_scalar <- function(
   previous <- lower; previous_value <- zero_sign * abs(target)
   bracket <- NULL; first_invalid <- NULL
 
-  # Misfit already present without added error (e.g., local dependence
-  # that is not part of the model): the smallest error is the closest
-  # solution when it already reaches or passes the target
-  if(isTRUE(evaluate_lower)){
-    lower_value <- difference(lower)
-    if(!is.na(lower_value)){
-      if(lower_value == 0 || sign(lower_value) != zero_sign){
-        return(c(evaluate(lower), list(parameter = lower)))
-      }
-      previous_value <- lower_value
-    }
-  }
   for(point in grid){
 
     # Obtain difference
@@ -903,8 +902,7 @@ solve_refit <- function(
   # Solve with warm starts
   refit <- warm_refit(population, parts)
   solution <- solve_scalar(
-    refit, lower, upper, metric, target, spacing = spacing,
-    evaluate_lower = isTRUE(parts$baseline_misfit)
+    refit, lower, upper, metric, target, spacing = spacing
   )
 
   # Check for no solution
@@ -927,8 +925,7 @@ solve_refit <- function(
   return(
     solve_scalar(
       function(parameter){refit(parameter, cold = TRUE)},
-      lower, upper, metric, target, spacing = spacing,
-      evaluate_lower = isTRUE(parts$baseline_misfit)
+      lower, upper, metric, target, spacing = spacing
     )
   )
 
@@ -1162,12 +1159,6 @@ CB_optimize <- function(
     return(list(valid = FALSE))
   }
 
-  # Local dependence is error (the true model is not the minimizer, so
-  # the fit is from a refit rather than closed form)
-  if(isTRUE(parts$baseline_misfit)){
-    return(CB_optimize_refit(metric, target, preparation, parts))
-  }
-
   # Random direction over error cells
   # (standard normal errors before projection)
   direction <- as.vector(
@@ -1290,65 +1281,6 @@ CB_optimize <- function(
     direction = error_matrix, scale = scaled$parameter
   )
   return(scaled)
-
-}
-
-#' @noRd
-# Cudeck and Browne (1992) optimization when the population matrix has
-# misfit that is not part of the true model (e.g., local dependence)
-# The random error direction is orthogonal to the scores at the matrix implied
-# by the true model (`preparation$reference`) and is added to the population
-# matrix (`preparation$base`); fit is from a refit of the true model
-# Updated 03.12.2026
-CB_optimize_refit <- function(metric, target, preparation, parts)
-{
-
-  # Obtain population matrix and nodes
-  R <- preparation$base
-  nodes <- parts$nodes
-  cells <- length(preparation$cells)
-
-  # Random direction over error cells (projected)
-  direction <- as.vector(CB_project(rnorm_ziggurat(cells), preparation))
-  if(max(abs(direction)) < 1e-10){
-    return(list(valid = FALSE))
-  }
-
-  # Error matrix of the direction
-  error_matrix <- matrix(0, nrow = nodes, ncol = nodes)
-  error_matrix[preparation$cells] <- direction
-  error_matrix <- error_matrix + t(error_matrix)
-
-  # Largest scale that keeps the errors within [-1, 1] and the population
-  # matrix positive definite (R + scale * D, 1 + scale * lambda_min > 0)
-  maximum_scale <- 1 / max(abs(direction))
-  R_inverse_chol <- backsolve(chol(R), diag(nodes))
-  smallest <- min(
-    eigen(
-      crossprod(R_inverse_chol, error_matrix %*% R_inverse_chol),
-      symmetric = TRUE, only.values = TRUE
-    )$values
-  )
-  if(smallest < 0){
-    maximum_scale <- min(maximum_scale, 0.999 * -1 / smallest)
-  }
-
-  # Solve for the scale
-  solution <- solve_refit(
-    function(scale){R + scale * error_matrix},
-    parts, lower = 0, upper = maximum_scale,
-    metric = metric, target = target
-  )
-
-  # Add error direction and scale
-  if(isTRUE(solution$valid)){
-    solution$method_parameters <- list(
-      direction = error_matrix, scale = solution$parameter
-    )
-  }
-
-  # Return solution
-  return(solution)
 
 }
 

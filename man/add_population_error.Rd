@@ -33,8 +33,7 @@ Available options:
 that is orthogonal to the maximum likelihood score of every free parameter of
 the true model, so the true model remains the best-fitting model of the
 population correlation matrix with error (the true parameters are recovered
-exactly). When there is local dependence, it counts as error so the true
-parameters are only approximately recovered
+exactly, including the correlated residuals from local dependence)
 
 \item \code{"tkl"} --- Tucker, Koopman, and Linn (1969). Error is
 the contribution of many random minor factors whose loadings decay
@@ -178,6 +177,19 @@ fit to the population correlation matrix with error
 \item \code{fit} --- Named vector of all fit indices (\code{CFI},
 \code{TLI}, \code{RMSEA}, and \code{SRMR}) achieved
 
+\item \code{df} --- Degrees of freedom of the true model (local dependence
+parameters use degrees of freedom)
+
+\item \code{fit_ld_ignored} --- Named vector of fit indices of the model that
+ignores local dependence (uniquenesses only) fit to the population
+correlation matrix with error (equal to \code{fit} when there is no local
+dependence)
+
+\item \code{fit_ld_only} --- Named vector of fit indices of the model that
+ignores local dependence fit to the population correlation matrix
+\emph{before} error was added (misfit from local dependence alone).
+\code{NULL} when there is no local dependence
+
 \item \code{delta} --- Minimum of the (maximum likelihood) discrepancy
 function corresponding to the achieved fit
 
@@ -267,15 +279,18 @@ unit diagonal.
 
 The true model includes the non-zero loadings (cross-loadings are set to
 zero unless \code{leave_cross_loadings = TRUE}), the non-zero factor
-correlations, and the uniquenesses. Correlated residuals from
-\code{\link[latentFactoR]{add_local_dependence}} are \emph{not} parameters
-of the true model, so local dependence counts as part of the population
-error (for \code{method = "cb"}, the added error is orthogonal to the scores
-at the matrix implied by the true model without local dependence). The error added by
-the method is solved so that the \emph{total} misfit (local dependence plus
-added error) equals \code{fit_value}. If local dependence alone already
-fits worse than \code{fit_value}, no further error is added and a warning
-is given
+correlations, and the uniquenesses. Local dependence from
+\code{\link[latentFactoR]{add_local_dependence}} (correlated residuals)
+is a separate source of misfit from population error and is part of the
+true model: the correlated residuals are free parameters of the true model
+(they use degrees of freedom). The population correlation matrix with local
+dependence is the population that the error is added to, so each
+\code{method} retains its usual meaning (e.g., \code{"cb"} recovers the
+true parameters, including the correlated residuals, exactly) and
+\code{fit_value} is the misfit from the \emph{error only}, independent of
+how much local dependence there is. The fit of the model that
+\emph{ignores} local dependence is also returned
+(\code{population_error$fit_ld_ignored})
 
 The fit indices are population values (infinite sample size) computed from
 the maximum likelihood discrepancy \eqn{F} between the population

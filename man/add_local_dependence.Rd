@@ -12,6 +12,8 @@ add_local_dependence(
   add_residuals = NULL,
   add_residuals_range = NULL,
   allow_multiple = FALSE,
+  proportion_negative = 0,
+  proportion_cross = 0,
   seed = NULL
 )
 }
@@ -26,9 +28,13 @@ and threshold-shift methods. Description of methods:
 
 \itemize{
 
-\item \code{"correlate_residuals"} --- Adds residuals directly to the population
+\item \code{"correlate_residuals"} --- Adds residual covariances directly to the population
 correlation matrix prior to data generation (uses population correlation matrix
-from \code{\link[latentFactoR]{simulate_factors}})
+from \code{\link[latentFactoR]{simulate_factors}}). The residual covariance of
+a locally dependent pair is the residual correlation (\code{add_residuals})
+times the square root of the product of the two variables' uniquenesses, so
+the correlation between the variables' residuals (what is left after the
+factors are partialled out) equals \code{add_residuals}
 
 \item \code{"minor_factors"} --- Coming soon...
 
@@ -46,14 +52,17 @@ a random uniform distribution. Accepts number of locally dependent values as wel
 Defaults to \code{NULL}}
 
 \item{add_residuals}{Numeric (length = 1, \code{factors}, or total number of locally dependent variables).
-Amount of residual to add to the population correlation matrix between two variables.
+Standardized residual correlation (between 0 and 1) between the residuals of two
+locally dependent variables (the correlation that remains after the factors are
+partialled out). The \emph{observed} correlation between the variables increases by
+this value times the square root of the product of their uniquenesses.
 Only used when \code{method = "correlated_residuals"}. Magnitudes are drawn from
 a random uniform distribution using +/- 0.05 of value input.
 Can also be specified directly (same length as total number of locally dependent variables).
 General effect sizes range from small (0.20), moderate (0.30), to large (0.40)}
 
 \item{add_residuals_range}{Numeric (length = 2).
-Range of the residuals to add to the correlation matrix are randomly selected from
+Range of the standardized residual correlations that are randomly selected from
 a random uniform distribution.
 Defaults to \code{NULL}}
 
@@ -62,6 +71,17 @@ Whether a variable should be allowed to be locally dependent with
 more than one other variable.
 Defaults to \code{FALSE}.
 Set to \code{TRUE} for more complex locally dependence patterns}
+
+\item{proportion_negative}{Numeric (length = 1).
+Proportion of locally dependent pairs that have a \emph{negative} residual
+correlation (e.g., items with opposite wording or content).
+Defaults to \code{0} (all positive)}
+
+\item{proportion_cross}{Numeric (length = 1).
+Proportion of locally dependent pairs in which the second variable comes from
+a \emph{different} factor (e.g., items on different scales with similar
+wording). Requires at least two factors.
+Defaults to \code{0} (all pairs within a factor)}
 
 \item{seed}{Numeric (length = 1).
 Seed for reproducible results. The same \code{seed} gives the same results
@@ -75,12 +95,19 @@ Returns a list containing:
 
 \item{population_correlation}{Population correlation matrix with local dependence added}
 
+\item{local_dependence}{Residual covariance matrix (observed correlation metric)
+that was added to the population correlation matrix, accumulated over repeated
+calls (zeros on the diagonal)}
+
 \item{original_correlation}{Original population correlation matrix \emph{before}
 local dependence was added}
 
 \item{correlated_residuals}{A data frame with the first two columns specifying
-the variables that are locally dependent and the third column specifying the
-magnitude of the added residual for each locally dependent pair}
+the variables that are locally dependent, the third column
+(\code{residual_correlation}) specifying the standardized residual correlation
+of each locally dependent pair, and the fourth column
+(\code{residual_covariance}) specifying the residual covariance that was added
+to the population correlation matrix}
 
 \item{original_results}{Original \code{lf_object} input into function}
 }
@@ -121,6 +148,15 @@ two_factor_LD <- add_local_dependence(
   proportion_LD = 0.25,
   add_residuals_range = c(0.20, 0.40),
   allow_multiple = FALSE
+)
+
+# Negative and cross-factor local dependence
+two_factor_LD <- add_local_dependence(
+  lf_object = two_factor,
+  proportion_LD = 0.25,
+  add_residuals = 0.20,
+  proportion_negative = 0.50,
+  proportion_cross = 0.50
 )
 
 # Randomly vary proportions, residuals, and allow multiple

@@ -561,7 +561,7 @@ lf_describe_cl <- function(x, detailed = FALSE)
 
 #' @noRd
 # Local dependence (`add_local_dependence`)
-# Updated 20.11.2026
+# Updated 03.12.2026
 lf_describe_ld <- function(x, detailed = FALSE)
 {
 
@@ -574,10 +574,18 @@ lf_describe_ld <- function(x, detailed = FALSE)
   if(nrow(residuals) > 0){
     cat(
       sprintf(
-        "  %-24s%s\n", "Residuals:",
+        "  %-24s%s\n", "Residual correlations:",
         lf_simulate_format_range(residuals$residual_correlation)
       )
     )
+
+    # Negative and cross-factor pairs
+    factor_of <- rep(seq_along(x$parameters$variables), x$parameters$variables)
+    cross_pairs <- sum(
+      factor_of[residuals$item_rows] != factor_of[residuals$item_columns]
+    )
+    cat(sprintf("  %-24s%d\n", "Negative:", sum(residuals$residual_correlation < 0)))
+    cat(sprintf("  %-24s%d\n", "Across factors:", cross_pairs))
   }
 
   # Detailed pairs
@@ -653,7 +661,7 @@ lf_describe_we <- function(x, detailed = FALSE)
 
 #' @noRd
 # Population error (`add_population_error`)
-# Updated 20.11.2026
+# Updated 03.12.2026
 lf_describe_pe <- function(x, detailed = FALSE)
 {
 
@@ -678,6 +686,20 @@ lf_describe_pe <- function(x, detailed = FALSE)
         paste(names(error$fit), sprintf("%.3f", error$fit), collapse = ", ")
       )
     )
+    if(!is.null(error$fit_ld_only)){
+      cat(
+        sprintf(
+          "  %-24s%s\n", "Fit (LD only):",
+          paste(names(error$fit_ld_only), sprintf("%.3f", error$fit_ld_only), collapse = ", ")
+        )
+      )
+      cat(
+        sprintf(
+          "  %-24s%s\n", "Fit (LD ignored):",
+          paste(names(error$fit_ld_ignored), sprintf("%.3f", error$fit_ld_ignored), collapse = ", ")
+        )
+      )
+    }
     cat(sprintf("  %-24s%.2e\n", "Orthogonality (max):", error$R_difference))
     cat(sprintf("  %-24s%d\n", "Optimization attempts:", as.integer(error$iterations)))
     cat("\n  Loadings of the true model fit to the population with error:\n")

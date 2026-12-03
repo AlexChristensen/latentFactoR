@@ -41,7 +41,7 @@ Local dependence is the extent to which variables are correlated after accountin
 two_factor_LD <- add_local_dependence(
   lf_object = simulated, # object from `simulate_factors`
   proportion_LD = 0.25, # proportion of variables to be locally dependent on *each* factor
-  add_residuals = 0.20, # magnitude of the residuals to add between locally dependent variables
+  add_residuals = 0.20, # standardized residual correlation between locally dependent variables
   allow_multiple = FALSE # whether a variable can be locally dependent with more than one other variable
 )
 ```

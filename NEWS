@@ -1,5 +1,31 @@
 Version 0.1.0
 
+o CHANGE (BREAKING): `add_local_dependence` `add_residuals` (and
+  `add_residuals_range`) are now standardized residual correlations (the
+  correlation between the residuals after the factors are partialled out), as
+  documented. The residual covariance added to the population correlation matrix
+  is `add_residuals * sqrt(uniqueness_i * uniqueness_j)`; previously the value
+  was added directly to the observed correlation (e.g., 0.20 was a residual
+  correlation of about 0.29 for loadings of 0.55). Local dependence no longer
+  depends on the sign of the existing correlation
+
+o NEW: `add_local_dependence` has `proportion_negative` (negative residual
+  correlations) and `proportion_cross` (locally dependent pairs across factors).
+  The output includes `local_dependence` (the residual covariance matrix added,
+  accumulated over repeated calls) and `correlated_residuals` has the
+  `residual_covariance` and accumulates over repeated calls. Skew of variables
+  with a negative residual correlation is in opposite directions
+
+o CHANGE (BREAKING): `add_population_error` treats local dependence as free
+  parameters of the true model (instead of as error), so `fit_value` is the
+  misfit from the error only, independent of the amount of local dependence
+  (each `method` retains its definition: e.g., `"cb"` recovers the parameters
+  exactly and `"wb"` is centered on the population correlation matrix with
+  local dependence). The degrees of freedom of the true model are reduced by the
+  number of locally dependent pairs. `population_error` includes `df`,
+  `fit_ld_ignored` (fit of the model that ignores local dependence), and
+  `fit_ld_only` (misfit from local dependence alone)
+
 o NEW: `obtain_fit_indices()` computes the CFI, TLI, RMSEA, and SRMR of a
   model-implied correlation matrix relative to a correlation matrix for a given
   sample size (`sample_size = Inf` gives the population values)
