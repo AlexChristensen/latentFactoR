@@ -22,8 +22,15 @@
 #'
 #' The true model includes the non-zero loadings (cross-loadings are set to
 #' zero unless \code{leave_cross_loadings = TRUE}), the non-zero factor
-#' correlations, the uniquenesses, and any correlated residuals from
-#' \code{\link[latentFactoR]{add_local_dependence}}
+#' correlations, and the uniquenesses. Correlated residuals from
+#' \code{\link[latentFactoR]{add_local_dependence}} are \emph{not} parameters
+#' of the true model, so local dependence counts as part of the population
+#' error (for \code{method = "cb"}, the added error is orthogonal to the scores
+#' at the matrix implied by the true model without local dependence). The error added by
+#' the method is solved so that the \emph{total} misfit (local dependence plus
+#' added error) equals \code{fit_value}. If local dependence alone already
+#' fits worse than \code{fit_value}, no further error is added and a warning
+#' is given
 #'
 #' The fit indices are population values (infinite sample size) computed from
 #' the maximum likelihood discrepancy \eqn{F} between the population
@@ -59,7 +66,8 @@
 #' that is orthogonal to the maximum likelihood score of every free parameter of
 #' the true model, so the true model remains the best-fitting model of the
 #' population correlation matrix with error (the true parameters are recovered
-#' exactly)
+#' exactly). When there is local dependence, it counts as error so the true
+#' parameters are only approximately recovered
 #'
 #' \item \code{"tkl"} --- Tucker, Koopman, and Linn (1969). Error is
 #' the contribution of many random minor factors whose loadings decay
@@ -368,6 +376,9 @@ add_population_error <- function(
   # Obtain true model
   model <- true_model(lf_object, leave_cross_loadings)
   parts <- factor_model_parts(model$loadings, model$phi, model$psi)
+
+  # Misfit already in the population matrix (local dependence is error)
+  parts$baseline_misfit <- any(model$residuals != 0)
   R <- model$R
   nodes <- ncol(R)
 
@@ -399,7 +410,10 @@ add_population_error <- function(
   if(method == "cb"){
 
     # Space of errors that leave the true model as the minimizer
-    preparation <- CB_prepare(R, parts)
+    # (local dependence is error, so the error is orthogonal to the scores
+    # at the correlation matrix implied by the true model without it)
+    preparation <- CB_prepare(R - model$residuals, parts)
+    preparation$base <- R
 
     # Check for room for error
     if(preparation$dimension < 1){
@@ -487,7 +501,17 @@ add_population_error <- function(
   # Check for convergence
   if(best_difference > tolerance){
 
-    warning(
+    if(isTRUE(parts$baseline_misfit)){
+      warning(
+        paste0(
+          "Local dependence in the population correlation matrix counts as ",
+          "error and may already exceed the target ", metric, " = ", target,
+          " (or the error needed is out of range). ",
+          "Using the solution with the closest ", metric, " = ",
+          round(best$fit[[metric]], 4), "."
+        ), call. = FALSE
+      )
+    }else warning(
       paste0(
         "Convergence counter has exceeded its limit. ",
         "There were issues converging to the target ", metric, " = ", target,

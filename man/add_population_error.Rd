@@ -33,7 +33,8 @@ Available options:
 that is orthogonal to the maximum likelihood score of every free parameter of
 the true model, so the true model remains the best-fitting model of the
 population correlation matrix with error (the true parameters are recovered
-exactly)
+exactly). When there is local dependence, it counts as error so the true
+parameters are only approximately recovered
 
 \item \code{"tkl"} --- Tucker, Koopman, and Linn (1969). Error is
 the contribution of many random minor factors whose loadings decay
@@ -266,8 +267,15 @@ unit diagonal.
 
 The true model includes the non-zero loadings (cross-loadings are set to
 zero unless \code{leave_cross_loadings = TRUE}), the non-zero factor
-correlations, the uniquenesses, and any correlated residuals from
-\code{\link[latentFactoR]{add_local_dependence}}
+correlations, and the uniquenesses. Correlated residuals from
+\code{\link[latentFactoR]{add_local_dependence}} are \emph{not} parameters
+of the true model, so local dependence counts as part of the population
+error (for \code{method = "cb"}, the added error is orthogonal to the scores
+at the matrix implied by the true model without local dependence). The error added by
+the method is solved so that the \emph{total} misfit (local dependence plus
+added error) equals \code{fit_value}. If local dependence alone already
+fits worse than \code{fit_value}, no further error is added and a warning
+is given
 
 The fit indices are population values (infinite sample size) computed from
 the maximum likelihood discrepancy \eqn{F} between the population
