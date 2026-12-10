@@ -353,8 +353,13 @@ factor_forest_features <- function(data, maximum_factors = 8, PA_correlation = "
   pa_correlation <- switch(
     PA_correlation,
     "cor" = cor(data, use = "pairwise.complete.obs"),
-    "poly" = suppressWarnings(psych::polychoric(data)$rho),
-    "tet" = suppressWarnings(psych::tetrachoric(data)$rho)
+    "poly" = polychoric_correlation(data),
+    "tet" = {
+      if(any(apply(data, 2, function(x){length(unique(x[!is.na(x)]))}) != 2)){
+        stop("Tetrachoric correlations require binary variables")
+      }
+      polychoric_correlation(data)
+    }
   )
   pa <- factor_forest_parallel(pa_correlation, N)
   pa_solution <- pa$factors

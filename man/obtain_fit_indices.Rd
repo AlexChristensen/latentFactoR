@@ -44,7 +44,7 @@ the independence model is \eqn{F_0 = -\log|R|} with
 
 For a finite sample size \eqn{N}, the chi-square statistics are
 \eqn{\chi^2 = N F} and \eqn{\chi^2_0 = N F_0} (as in
-\code{\link[lavaan]{lavaan}} with maximum likelihood estimation):
+\pkg{lavaan} with maximum likelihood estimation):
 
 \itemize{
 

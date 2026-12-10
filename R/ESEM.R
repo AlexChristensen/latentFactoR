@@ -1,7 +1,7 @@
 #' Estimates Exploratory Structural Equation Model
 #'
 #' A general function to estimate an Exploratory Structural
-#' Equation Model (ESEM) using the \code{\link[lavaan]{lavaan}} package.
+#' Equation Model (ESEM) using \code{\link[latentFactoR]{cfa}}.
 #' With \code{\link{latentFactoR}} objects,
 #' the function requires fewer inputs
 #'
@@ -17,18 +17,21 @@
 #' \code{wording_factor} arguments)
 #'
 #' @param estimator Character (length = 1).
-#' Estimator to be used in \code{\link[lavaan]{cfa}}.
+#' Estimator to be used in \code{\link[latentFactoR]{cfa}}.
 #' Defaults to \code{"MLR"}.
 #' Set to \code{"WLSMV"} for categorical/ordinal data
 #' (the estimator is not automatically detected from
 #' the data and must be set explicitly)
 #'
 #' @param fit_measures Character.
-#' Fit measures to be computed using \code{\link[lavaan]{fitMeasures}}.
+#' Fit measures to be reported from the model's
+#' \code{fit} (see \code{\link[latentFactoR]{cfa}}).
 #' Defaults to: \code{"chisq"}, \code{"df"}, \code{"pvalue"}, \code{"cfi"},
 #' \code{"tli"}, \code{"rmsea"}, \code{"rmsea.ci.lower"},
 #' \code{"rmsea.ci.upper"}, \code{"rmsea.pvalue"}, and \code{"srmr"}.
-#' Other measures can be added but these measures will always be produced.
+#' Other measures reported by \code{\link[latentFactoR]{cfa}}
+#' (\code{"baseline.chisq"} and \code{"baseline.df"}) can be added
+#' but these measures will always be produced.
 #'
 #' If scaled values are available (not \code{NA}), then scaled fit measures
 #' will be used.
@@ -62,11 +65,12 @@
 #' polarity variables
 #'
 #' @param ... Additional arguments to be passed on to
-#' \code{\link[lavaan]{cfa}}
+#' \code{\link[latentFactoR]{cfa}} (e.g., \code{max_iter})
 #'
 #' @return Returns a list containing:
 #'
-#' \item{model}{Estimated ESEM model}
+#' \item{model}{Estimated ESEM model (a \code{\link[latentFactoR]{cfa}} object
+#' with unrotated loadings; fit does not depend on rotation)}
 #'
 #' \item{fit}{Fit measures of estimated ESEM model}
 #'
@@ -111,7 +115,7 @@
 #' @export
 #'
 # Exploratory Structural Equation Modeling
-# Updated 03.11.2025
+# Updated 10.12.2026
 ESEM <- function(
     data, factors, variables,
     estimator = c("MLR", "WLSMV"),
@@ -162,6 +166,37 @@ ESEM <- function(
   # Resolve estimator (defaults to "MLR" when not supplied)
   estimator <- match.arg(estimator)
 
+  # Check for arguments that `cfa` does not accept
+  extra_arguments <- names(list(...))
+  if(length(extra_arguments) > 0 && any(!extra_arguments %in% names(formals(cfa)))){
+    stop(
+      "Arguments not available in `cfa`: ",
+      paste0("\"", setdiff(extra_arguments, names(formals(cfa))), "\"", collapse = ", ")
+    )
+  }
+
+  # Check for available fit measures
+  if(!is.null(fit_measures)){
+
+    type_error(fit_measures, "character")
+    available_measures <- c(
+      "chisq", "df", "pvalue", "baseline.chisq", "baseline.df",
+      "cfi", "tli", "rmsea", "rmsea.ci.lower", "rmsea.ci.upper",
+      "rmsea.pvalue", "srmr"
+    )
+    fit_measures <- gsub(".scaled", "", fit_measures, fixed = TRUE)
+
+    if(any(!fit_measures %in% available_measures)){
+      stop(
+        "Fit measures not available: ",
+        paste0("\"", setdiff(fit_measures, available_measures), "\"", collapse = ", "),
+        ". Available measures: ",
+        paste0("\"", available_measures, "\"", collapse = ", ")
+      )
+    }
+
+  }
+
   # Ensure data is a matrix
   data <- as.matrix(data)
 
@@ -181,30 +216,19 @@ ESEM <- function(
   # Total number of variables
   total_variables <- ncol(data)
 
-  # Set up lavaan model
-  for(i in 1:factors){
+  # Variables per factor and their positions in the data
+  variables_per_factor <- rep_len(variables, factors)
+  end_variables <- cumsum(variables_per_factor)
+  start_variables <- (end_variables + 1) - variables_per_factor
 
-    # Factor set up
-    factor_syntax <- paste(
-      'efa("block1")*',
-      "Fac", i, " =~", sep = ""
-    )
-
-    # Variable set up
-    variable_syntax <- paste0(
-      "V", format_integer(
-        1:total_variables, digits(total_variables) - 1
-      ), sep = "", collapse = " + "
-    )
-
-    # Combine set up
-    if(i == 1){
-      model <- paste(factor_syntax, variable_syntax, "\n")
-    }else{
-      model <- paste(model, factor_syntax, variable_syntax, "\n")
-    }
-
+  # ESEM factors: all loadings are free with zeros in
+  # the first variables of later factors for identification
+  # (the fit does not depend on rotation)
+  pattern <- matrix(NA_real_, nrow = total_variables, ncol = factors)
+  for(i in seq_len(factors)[-1]){
+    pattern[seq_len(i - 1), i] <- 0
   }
+  esem_names <- paste0("Fac", seq_len(factors))
 
   # Check for CTCM1
   if(wording_factor == "ctcm1" | wording_factor == "ctcm1_each"){
@@ -217,7 +241,7 @@ ESEM <- function(
     }
 
     # Ensure proper polarity lengths
-    length_error(variable_polarity, c(0, 1, sum(variables)));
+    length_error(variable_polarity, c(0, 1, sum(rep_len(variables, factors))));
 
     # Check for variable polarity
     if(is.null(variable_polarity)){
@@ -227,10 +251,6 @@ ESEM <- function(
 
         # Obtain loadings
         loadings <- parameters$loadings
-
-        # Set sequence of variables for each factor
-        end_variables <- cumsum(variables)
-        start_variables <- (end_variables + 1) - variables
 
         # Initialize signs
         variable_polarity <- numeric(nrow(loadings))
@@ -289,221 +309,93 @@ ESEM <- function(
     # Convert variable polarity to numeric
     variable_polarity <- as.numeric(variable_polarity)
 
+    # Polarity for every variable
+    variable_polarity <- rep_len(variable_polarity, total_variables)
+
     # Set target sign
     target_sign <- ifelse(CTCM1_polarity == "negative", -1, 1)
 
-    # Check for whether each factor gets a CTCM1 factor
-    if(wording_factor == "ctcm1"){
+  }
 
-      # Configure CTCM1 factor
-      ctcm1_model <- paste(
-        'CTCM1 =~',
-        paste(
-          "1*",
-          colnames(data)[which(variable_polarity == target_sign)],
-          sep = "", collapse = " + "
-        ), "\n"
-      )
+  # Wording factors (fixed loadings of 1)
+  wording_columns <- list()
 
-      # Add CTCM1 factor
-      model <- paste(
-        model,
-        ctcm1_model,
-        collapse = ""
-      )
+  if(wording_factor == "ctcm1"){
 
-      # Make factors orthogonal
-      orthogonal_correlations <- paste0(
-        "CTCM1 ~~ 0*Fac", 1:factors, collapse = " \n "
-      )
+    # One factor for all target-polarity variables
+    wording_columns$CTCM1 <- as.numeric(variable_polarity == target_sign)
 
-      # Add orthogonal factors
-      model <- paste(
-        model,
-        orthogonal_correlations,
-        collapse = ""
-      )
+    # Check that target-polarity variables exist
+    if(!any(wording_columns$CTCM1 == 1)){
+      stop("No variables have the target polarity of the CTCM1 factor")
+    }
 
-    }else if(wording_factor == "ctcm1_each"){
+  }else if(wording_factor == "ctcm1_each"){
 
-      # Set sequence of variables for each factor
-      end_variables <- cumsum(variables)
-      start_variables <- (end_variables + 1) - variables
+    # One factor per ESEM factor (only for factors with target-polarity variables)
+    for(i in seq_len(factors)){
 
-      # Initialize CTCM1 model and factors with target-sign variables
-      ctcm1_model <- ""
-      ctcm1_factors <- integer(0)
+      # Target-polarity variables of the factor
+      target_variables <- start_variables[i]:end_variables[i]
+      target_variables <- target_variables[variable_polarity[target_variables] == target_sign]
 
-      # Set up lavaan model
-      for(i in 1:factors){
-
-        # Factor set up
-        factor_syntax <- paste(
-          "CTCM1", i, " =~", sep = ""
-        )
-
-        # Target variables
-        target_variables <- start_variables[i]:end_variables[i]
-
-        # Check that target sign exists in variables
-        if(any(variable_polarity[target_variables] == target_sign)){
-
-          # Variable set up
-          variable_syntax <- paste0(
-            "1*V", format_integer(
-              target_variables[which(variable_polarity[target_variables] == target_sign)],
-              digits(total_variables) - 1
-            ), sep = "", collapse = " + "
-          )
-
-          # Combine set up (only factors with target-sign variables)
-          ctcm1_model <- paste(ctcm1_model, factor_syntax, variable_syntax, "\n")
-          ctcm1_factors <- c(ctcm1_factors, i)
-
-        }
-
-      }
-
-      # Add CTCM1 factors
-      model <- paste(
-        model,
-        ctcm1_model,
-        collapse = ""
-      )
-
-      # Make factors orthogonal
-      for(i in ctcm1_factors){
-
-        # Make factor orthogonal
-        orthogonal_correlations <- paste0(
-          paste0("CTCM1", i, " ~~ 0*Fac", collapse = ""),
-          1:factors, collapse = " \n "
-        )
-
-        # Add orthogonal factors
-        model <- paste(
-          model,
-          orthogonal_correlations,
-          sep = " \n "
-        )
-
+      # Check for target-polarity variables
+      if(length(target_variables) > 0){
+        column <- numeric(total_variables)
+        column[target_variables] <- 1
+        wording_columns[[paste0("CTCM1", i)]] <- column
       }
 
     }
 
-  }else if(wording_factor == "ri" | wording_factor == "ri_each"){
+  }else if(wording_factor == "ri"){
 
-    # Check for whether each factor gets a random-intercept factor
-    if(wording_factor == "ri"){
+    # One random-intercept factor for all variables
+    wording_columns$RI <- rep(1, total_variables)
 
-      # Configure random-intercept factor
-      ri_model <- paste(
-        'RI =~',
-        paste(
-          "1*", colnames(data), sep = "", collapse = " + "
-        ), "\n"
-      )
+  }else if(wording_factor == "ri_each"){
 
-      # Add random-intercept factor
-      model <- paste(
-        model,
-        ri_model,
-        collapse = ""
-      )
-
-      # Make factors orthogonal
-      orthogonal_correlations <- paste0(
-        "RI ~~ 0*Fac", 1:factors, collapse = " \n "
-      )
-
-      # Add orthogonal factors
-      model <- paste(
-        model,
-        orthogonal_correlations,
-        collapse = ""
-      )
-
-    }else if(wording_factor == "ri_each"){
-
-      # Set sequence of variables for each factor
-      end_variables <- cumsum(variables)
-      start_variables <- (end_variables + 1) - variables
-
-      # Set up lavaan model
-      for(i in 1:factors){
-
-        # Factor set up
-        factor_syntax <- paste(
-          "RI", i, " =~", sep = ""
-        )
-
-        # Variable set up
-        variable_syntax <- paste0(
-          "1*V", format_integer(
-            start_variables[i]:end_variables[i], digits(total_variables) - 1
-          ), sep = "", collapse = " + "
-        )
-
-        # Combine set up
-        if(i == 1){
-          ri_model <- paste(factor_syntax, variable_syntax, "\n")
-        }else{
-          ri_model <- paste(ri_model, factor_syntax, variable_syntax, "\n")
-        }
-
-      }
-
-      # Add random-intercept factor
-      model <- paste(
-        model,
-        ri_model,
-        collapse = ""
-      )
-
-      # Make factors orthogonal
-      for(i in 1:factors){
-
-        # Make factor orthogonal
-        orthogonal_correlations <- paste0(
-          paste0("RI", i, " ~~ 0*Fac", collapse = ""),
-          1:factors, collapse = " \n "
-        )
-
-        # Add orthogonal factors
-        model <- paste(
-          model,
-          orthogonal_correlations,
-          sep = " \n "
-        )
-
-      }
-
+    # One random-intercept factor per ESEM factor
+    for(i in seq_len(factors)){
+      column <- numeric(total_variables)
+      column[start_variables[i]:end_variables[i]] <- 1
+      wording_columns[[paste0("RI", i)]] <- column
     }
 
   }
 
-  # Set "ordered" argument
-  ordered <- estimator == "WLSMV"
-  # In the future, set ordered variables
-  # to be only categorical variables
-  # (make function work with mixed
-  # [continuous and categorical] data)
+  # Add wording factors to the pattern
+  if(length(wording_columns) > 0){
+    pattern <- cbind(pattern, do.call(cbind, wording_columns))
+  }
+  colnames(pattern) <- c(esem_names, names(wording_columns))
+  rownames(pattern) <- colnames(data)
 
-  # Set "std.lv" argument
-  std.lv <- wording_factor == "none"
+  # Factor correlations: ESEM factors have unit variance and are
+  # orthogonal to the wording factors (which are free among themselves)
+  factor_pattern <- matrix(0, nrow = ncol(pattern), ncol = ncol(pattern))
+  diag(factor_pattern)[seq_len(factors)] <- 1
+  if(length(wording_columns) > 0){
+    wording_index <- factors + seq_along(wording_columns)
+    factor_pattern[wording_index, wording_index] <- NA
+  }
 
   # Perform ESEM
+  # (categorical data are only supported when all variables are
+  # categorical; mixed continuous and categorical data are not)
   esem_mod <- try(
-    lavaan::cfa(
-      model = model, data = data,
-      estimator = estimator, std.lv = std.lv,
-      ordered = ordered
+    suppressWarnings(
+      cfa(
+        data = data, model = pattern, estimator = estimator,
+        ordered = estimator == "WLSMV",
+        factor_correlations = factor_pattern, ...
+      )
     ),
     silent = TRUE
   )
 
-  # Check for error
-  if(is(esem_mod, "try-error")){
+  # Check for error or non-convergence
+  if(is(esem_mod, "try-error") || !esem_mod$converged){
 
     # Return results
     return(
@@ -518,7 +410,7 @@ ESEM <- function(
   }
 
   # Summary of fit
-  esem_fit <- lavaan::fitMeasures(esem_mod)
+  esem_fit <- esem_mod$fit
 
   # Set fit measures
   if(is.null(fit_measures)){

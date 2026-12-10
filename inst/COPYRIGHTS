@@ -3,10 +3,23 @@ Copyright: 2019 David Blackman and Sebastiano Vigna (vigna@acm.org)
 License: CC0
 Comment: Dedicated to the public domain via CC0. No rights reserved. Modified by Alexander P. Christensen, 15 August 2023.
 
-Files: src/efa.c
+Files: src/efa.c, src/blas_threads.h, src/cfa.c
 Copyright: 2026 Alexander P. Christensen
 License: CC0
-Comment: Dedicated to the public domain via CC0 (same terms as src/xoshiro.c). Exploratory factor analysis estimation used by `efa`. R/efa.R is not included and remains under the package license (GPL >= 3).
+Comment: Dedicated to the public domain via CC0 (same terms as src/xoshiro.c). Exploratory and confirmatory factor analysis estimation used by `efa` and `cfa`, and BLAS thread control. R/efa.R is not included and remains under the package license (GPL >= 3).
+
+Files: src/polycor.c, src/polycor.h
+Copyright: 2023 Hudson Golino and Alexander P. Christensen
+           2026 Alexander P. Christensen
+           Alan Genz (bivariate normal CDF, translated from the Fortran
+           TVPACK MVBVU routine via the pbivnorm R package)
+License: GPL (>= 2)
+Comment: Polychoric correlations and their asymptotic covariance matrix used
+ by `cfa` for ordinal data. The bivariate normal CDF (Genz, 2004), its density
+ and density derivative are ported from src/polychoric_matrix.c of the EGAnet
+ package (Golino and Christensen, GPL >= 2); the estimation of thresholds,
+ the correlations, and the asymptotic covariance matrix were rewritten for
+ this package. Modified by Alexander P. Christensen, 10 December 2026.
 
 Files: src/ziggurat.c
 Copyright: John Burkardt

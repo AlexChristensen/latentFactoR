@@ -281,31 +281,6 @@ model_uv <- function(matrices, parts)
 }
 
 #' @noRd
-# Jacobian of vec(Sigma) with respect to the parameters
-# (nodes^2 rows by number of parameters columns; used for validation)
-# Updated 20.11.2026
-model_jacobian <- function(matrices, parts)
-{
-
-  # Obtain U and V
-  uv <- model_uv(matrices, parts)
-
-  # Derivative of each parameter: u v' + v u'
-  jacobian <- vapply(
-    seq_len(parts$parameters),
-    function(column){
-      derivative <- tcrossprod(uv$U[, column], uv$V[, column])
-      as.vector(derivative + t(derivative))
-    },
-    numeric(parts$nodes^2)
-  )
-
-  # Return Jacobian
-  return(matrix(jacobian, nrow = parts$nodes^2))
-
-}
-
-#' @noRd
 # Expected (Fisher) information of the parameters
 #   tr(Sigma^-1 D_k Sigma^-1 D_l) with D = u v' + v u'
 # Updated 20.11.2026

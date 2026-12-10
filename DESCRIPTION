@@ -23,7 +23,7 @@ BugReports: https://github.com/AlexChristensen/latentFactoR/issues
 Depends: R (>= 3.6.0)
 License: GPL (>= 3.0)
 Imports: car, EGAnet, fspe, ineq,
-	     lavaan, Matrix, methods, psych,
+	     Matrix, methods, psych,
 	     rstudioapi, xgboost
 Suggests: ggplot2, GPArotation, scales
 Copyright: See inst/COPYRIGHTS for details

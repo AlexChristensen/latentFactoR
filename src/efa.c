@@ -39,9 +39,7 @@ IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE. */
 #include <R_ext/Applic.h>
 #include <R_ext/BLAS.h>
 #include <R_ext/Lapack.h>
-#ifndef _WIN32
-#include <dlfcn.h>
-#endif
+#include "blas_threads.h"
 #ifndef FCONE
 # define FCONE
 #endif
@@ -523,59 +521,21 @@ static SEXP efa_core(SEXP r_R, SEXP r_nf, SEXP r_method, SEXP r_h2, SEXP r_n,
   return out;
 }
 
-/* ---------------- single-threaded BLAS ---------------- */
-
-// efa() is called repeatedly in simulations, so a multithreaded BLAS would
-// only oversubscribe cores on these small matrices. While the routine runs,
-// OpenBLAS or MKL (found at run time, nothing is linked against them) is set
-// to one thread and the previous setting is restored afterwards, including on
-// an R error. Other BLAS builds, and Windows, are left untouched.
+/* ---------------- single-threaded entry point ---------------- */
 
 typedef struct {
   SEXP R, nf, method, h2, n, min_err, max_iter, factr;
-  int (*get)(void);    // OpenBLAS: current threads
-  void (*set)(int);    // OpenBLAS: set threads
-  int (*mkl)(int);     // MKL: set thread-local threads, returns previous
-  int previous, pinned;
-} efa_call;
-
-#ifndef _WIN32
-// dlsym() returns void *; copying the bytes avoids the object-to-function
-// pointer cast that ISO C (-Wpedantic) forbids. `fn` points at a function pointer.
-static void lookup_symbol(void *fn, const char *name)
-{
-  void *sym = dlsym(RTLD_DEFAULT, name);
-  memcpy(fn, &sym, sizeof sym);
-}
-#endif
+} efa_args;
 
 static SEXP efa_run(void *data)
 {
-  efa_call *a = (efa_call *) data;
-#ifndef _WIN32
-  lookup_symbol(&a->get, "openblas_get_num_threads");
-  lookup_symbol(&a->set, "openblas_set_num_threads");
-  lookup_symbol(&a->mkl, "MKL_Set_Num_Threads_Local");
-  if (a->get && a->set) { a->previous = a->get(); a->set(1); }
-  else if (a->mkl) a->previous = a->mkl(1);
-  a->pinned = 1;
-#endif
+  efa_args *a = (efa_args *) data;
   return efa_core(a->R, a->nf, a->method, a->h2, a->n, a->min_err, a->max_iter, a->factr);
-}
-
-// Runs on normal return and when an R error unwinds through efa_core
-static void efa_cleanup(void *data)
-{
-  efa_call *a = (efa_call *) data;
-  if (!a->pinned) return;
-  if (a->get && a->set) a->set(a->previous);
-  else if (a->mkl) a->mkl(a->previous);
 }
 
 SEXP r_efa(SEXP r_R, SEXP r_nf, SEXP r_method, SEXP r_h2, SEXP r_n,
            SEXP r_min_err, SEXP r_max_iter, SEXP r_factr)
 {
-  efa_call a = { r_R, r_nf, r_method, r_h2, r_n, r_min_err, r_max_iter, r_factr,
-                 NULL, NULL, NULL, 0, 0 };
-  return R_ExecWithCleanup(efa_run, &a, efa_cleanup, &a);
+  efa_args a = { r_R, r_nf, r_method, r_h2, r_n, r_min_err, r_max_iter, r_factr };
+  return with_single_thread(efa_run, &a);
 }

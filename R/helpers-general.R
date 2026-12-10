@@ -3,27 +3,6 @@
 #%%%%%%%%%%%%%%%%%%%%%%%
 
 #' @noRd
-# Determine number of categories in data ----
-# Updated 02.02.2023
-data_categories <- function(data)
-{
-
-  # Ensure data is matrix
-  data <- as.matrix(data)
-
-  # Loop over columns
-  categories <- apply(
-    data, 2, function(x){
-      length(na.omit(unique(x)))
-    }
-  )
-
-  # Return categories
-  return(categories)
-
-}
-
-#' @noRd
 # Convert version to number ----
 # Updated 02.02.2023
 version_conversion <- function(version)
@@ -78,60 +57,6 @@ is_symmetric <- function(data){
 
   # Return whether all are equal
   return(all_equal)
-
-}
-
-#' @noRd
-# Ensure data has dimension names ----
-# Updated 03.02.2023
-ensure_dimension_names <- function(data)
-{
-
-  # Check for column names
-  if(is.null(colnames(data))){
-
-    # Standardize names
-    colnames(data) <- paste0(
-      "V", formatC(
-        x = 1:ncol(data),
-        digits = (digits(ncol(data)) - 1),
-        format = "d", flag = "0"
-      )
-    )
-
-  }
-
-  # Check for matrix
-  if(nrow(data) == ncol(data)){
-
-    # Check for row names
-    if(is.null(data) | any(row.names(data) != colnames(data))){
-
-      # Assign column names to row names
-      row.names(data) <- colnames(data)
-
-    }
-
-  }
-
-  # Return named data
-  return(data)
-
-}
-
-#' @noRd
-# No names print ----
-# Updated 03.02.2023
-no_name_print <- function(object){
-
-  # Convert object to data frame
-  df <- as.data.frame(object)
-
-  # Remove column names
-  colnames(df) <- NULL
-
-  # Print with no quotes or row names
-  print(df, quote = FALSE, row.names = FALSE)
 
 }
 

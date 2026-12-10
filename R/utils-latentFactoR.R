@@ -406,41 +406,6 @@ skew_generator <- function(
 }
 
 #%%%%%%%%%%%%%%%%%%%
-# data_to_zipfs ----
-#%%%%%%%%%%%%%%%%%%%
-
-#' @noRd
-# Finds nearest non-zero decimal
-# Updated 23.09.2022
-nearest_decimal <- function(vec)
-{
-
-  # Obtain minimum
-  minimum <- min(vec[vec!=0])
-
-  # Zap digit
-  zap_digit <- 0
-
-  # Count
-  digit <- -1
-
-  # Find zap digit where it is not zero
-  while(zap_digit == 0){
-
-    # Increase digit
-    digit <- digit + 1
-
-    # Set zap
-    zap_digit <- round(minimum, digits = digit)
-
-  }
-
-  # Return digit
-  return(digit)
-
-}
-
-#%%%%%%%%%%%%%%%%%%%
 # factor_forest ----
 #%%%%%%%%%%%%%%%%%%%
 
@@ -1138,24 +1103,6 @@ ensure_column_names <- function(data)
 }
 
 #' @noRd
-# Checks for duplicated rows
-# Updated 05.09.2022
-match_row <- function(data)
-{
-  # Make data frame
-  df <- as.data.frame(data)
-
-  # Obtain duplicate indices
-  dupe_ind <- duplicated(df)
-
-  # Return rows
-  return(which(dupe_ind))
-
-
-
-}
-
-#' @noRd
 # Function update default arguments
 # Updated 12.12.2022
 update_defaults <- function(FUN, FUN_args)
@@ -1266,13 +1213,55 @@ obtain_arguments <- function(FUN, FUN_args)
 
 }
 
+#' @noRd
+# Integer codes (0, 1, ...) of ordinal variables; missing values are -1
+# Updated 10.12.2026
+ordinal_codes <- function(data)
+{
 
+  # Codes by variable (observed values in sorted order)
+  codes <- apply(data, 2, function(x){
+    value <- match(x, sort(unique(x))) - 1L
+    value[is.na(value)] <- -1L
+    value
+  })
+  codes <- matrix(as.integer(codes), nrow = nrow(data), dimnames = dimnames(data))
 
+  # Number of categories
+  categories <- as.integer(apply(codes, 2, max) + 1L)
 
+  # Check for variables without variation
+  if(any(categories < 2L)){
+    stop(
+      "Variables with a single category cannot be analyzed: ",
+      paste0(colnames(data)[categories < 2L], collapse = ", ")
+    )
+  }
 
+  # Return codes
+  return(list(codes = codes, categories = categories))
 
+}
 
+#' @noRd
+# Polychoric (tetrachoric for binary variables) correlations with
+# pairwise-complete cases and thresholds from each variable's observed values
+# Updated 10.12.2026
+polychoric_correlation <- function(data)
+{
 
+  # Ordinal codes
+  data <- as.matrix(data)
+  ordinal <- ordinal_codes(data)
 
+  # Estimate correlations
+  correlations <- .Call(
+    "r_polychoric", ordinal$codes, ordinal$categories, FALSE,
+    PACKAGE = "latentFactoR"
+  )$cor
+  dimnames(correlations) <- list(colnames(data), colnames(data))
 
+  # Return correlations
+  return(correlations)
 
+}

@@ -29,18 +29,21 @@ number of variables on each factor (necessary for some
 \code{wording_factor} arguments)}
 
 \item{estimator}{Character (length = 1).
-Estimator to be used in \code{\link[lavaan]{cfa}}.
+Estimator to be used in \code{\link[latentFactoR]{cfa}}.
 Defaults to \code{"MLR"}.
 Set to \code{"WLSMV"} for categorical/ordinal data
 (the estimator is not automatically detected from
 the data and must be set explicitly)}
 
 \item{fit_measures}{Character.
-Fit measures to be computed using \code{\link[lavaan]{fitMeasures}}.
+Fit measures to be reported from the model's
+\code{fit} (see \code{\link[latentFactoR]{cfa}}).
 Defaults to: \code{"chisq"}, \code{"df"}, \code{"pvalue"}, \code{"cfi"},
 \code{"tli"}, \code{"rmsea"}, \code{"rmsea.ci.lower"},
 \code{"rmsea.ci.upper"}, \code{"rmsea.pvalue"}, and \code{"srmr"}.
-Other measures can be added but these measures will always be produced.
+Other measures reported by \code{\link[latentFactoR]{cfa}}
+(\code{"baseline.chisq"} and \code{"baseline.df"}) can be added
+but these measures will always be produced.
 
 If scaled values are available (not \code{NA}), then scaled fit measures
 will be used.}
@@ -74,18 +77,19 @@ Defaults to \code{"negative"} for negative
 polarity variables}
 
 \item{...}{Additional arguments to be passed on to
-\code{\link[lavaan]{cfa}}}
+\code{\link[latentFactoR]{cfa}} (e.g., \code{max_iter})}
 }
 \value{
 Returns a list containing:
 
-\item{model}{Estimated ESEM model}
+\item{model}{Estimated ESEM model (a \code{\link[latentFactoR]{cfa}} object
+with unrotated loadings; fit does not depend on rotation)}
 
 \item{fit}{Fit measures of estimated ESEM model}
 }
 \description{
 A general function to estimate an Exploratory Structural
-Equation Model (ESEM) using the \code{\link[lavaan]{lavaan}} package.
+Equation Model (ESEM) using \code{\link[latentFactoR]{cfa}}.
 With \code{\link{latentFactoR}} objects,
 the function requires fewer inputs
 }

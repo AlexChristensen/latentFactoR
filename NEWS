@@ -7,6 +7,41 @@ o NEW: `efa()` performs exploratory factor analysis with the estimation in C
   of their objective. The estimation is single-threaded: a multithreaded BLAS
   is set to one thread while it runs and restored afterwards
 
+o NEW: `cfa()` performs confirmatory factor analysis with the estimation in C
+  and the estimators and fit measures of `lavaan`: `ML`, `MLR`, `MLM`, `MLMV`,
+  `MLMVS`, `GLS`, `WLS`, `ULS`, `ULSM`, `ULSMV`, `ULSMVS`, `DWLS`, `WLSM`,
+  `WLSMV`, and `WLSMVS` (standard and robust standard errors, Satorra-Bentler,
+  scaled-and-shifted, mean-and-variance adjusted, and Yuan-Bentler tests, and
+  CFI, TLI, RMSEA, and SRMR including `.scaled` versions). The model is given
+  as a list of indicators per factor or as a loading pattern matrix, with
+  optional cross-loadings, factor correlations, and residual correlations.
+  `ordered = TRUE` analyzes ordinal data through polychoric correlations and
+  their asymptotic covariance matrix (the polychoric routine builds on the
+  bivariate normal code of `EGAnet`, GPL >= 2, based on Alan Genz's TVPACK)
+  with the `lavaan` default parameterization (`"delta"`) and `WLSMV` by
+  default. The estimation is single-threaded. Estimations that do not
+  converge are retried (up to ten times) from deterministic perturbations of
+  the start values that leave the random number stream untouched
+
+o CHANGE (BREAKING): `ESEM` is estimated with `cfa()` and no longer depends on
+  `lavaan` (which is removed from the imports). Fit measures, degrees of
+  freedom, and the wording factors (`RI`, `RI_each`, `CTCM1`, `CTCM1_each`)
+  are the same as before, and estimation is 100 to 500 times faster.
+  `$model` is now a `cfa()` object with the unrotated (echelon) loadings
+  rather than a `lavaan` object. `fit_measures` is limited to the measures
+  reported by `cfa()` (`chisq`, `df`, `pvalue`, `baseline.chisq`,
+  `baseline.df`, `cfi`, `tli`, `rmsea`, `rmsea.ci.lower`, `rmsea.ci.upper`,
+  `rmsea.pvalue`, and `srmr`), and `...` is passed on to `cfa()`. A scalar
+  `variables` is now recycled across factors for all `wording_factor` options
+
+o CHANGE: `factor_forest` parallel analysis with `PA_correlation = "poly"` or
+  `"tet"` uses the polychoric routine written in C (the `lavaan` conventions,
+  pairwise-complete cases for missing values, and no smoothing) instead of
+  `psych::polychoric` and `psych::tetrachoric`. Correlations agree with
+  `psych` to about 2e-5 for tables without empty cells; the parallel analysis
+  solution can differ when a correlation matrix is not positive definite
+  (small samples with many variables)
+
 o CHANGE (BREAKING): `add_local_dependence` `add_residuals` (and
   `add_residuals_range`) are now standardized residual correlations (the
   correlation between the residuals after the factors are partialled out), as

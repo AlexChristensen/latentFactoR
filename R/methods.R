@@ -120,6 +120,57 @@ print.lf_efa <- function(x, digits = 3, cutoff = 0.1, ...)
   invisible(x)
 }
 
+# Print `lf_cfa` (`cfa`)
+# Updated 10.12.2026
+#' @export
+print.lf_cfa <- function(x, digits = 3, ...)
+{
+  lf_header("Confirmatory Factor Analysis")
+  cat(sprintf("%-24s%s\n", "Estimator:", x$estimator))
+  cat(sprintf("%-24s%d\n", "Factors:", x$factors))
+  cat(sprintf("%-24s%d\n", "Sample size:", as.integer(x$sample_size)))
+  cat(sprintf("%-24s%s\n", "Converged:", x$converged))
+  fit <- x$fit
+  labels <- c(
+    chisq = "Chi-square:", df = "Degrees of freedom:", cfi = "CFI:",
+    tli = "TLI:", rmsea = "RMSEA:", srmr = "SRMR:"
+  )
+  cat("\n")
+  for(measure in names(labels)){
+    cat(
+      sprintf(
+        "%-24s%s\n", labels[[measure]],
+        swiftelse(
+          measure == "df", format(round(fit[[measure]])),
+          format(round(fit[[measure]], digits), nsmall = digits)
+        )
+      )
+    )
+  }
+  # Scaled measures (robust estimators)
+  if(!is.na(fit["chisq.scaled"])){
+    scaled_labels <- c(
+      chisq.scaled = "Scaled chi-square:", df.scaled = "Scaled df:",
+      cfi.scaled = "Scaled CFI:", tli.scaled = "Scaled TLI:",
+      rmsea.scaled = "Scaled RMSEA:"
+    )
+    cat("\n")
+    for(measure in names(scaled_labels)){
+      cat(
+        sprintf(
+          "%-24s%s\n", scaled_labels[[measure]],
+          format(round(fit[[measure]], digits), nsmall = digits)
+        )
+      )
+    }
+  }
+  cat("\nLoadings:\n")
+  shown <- round(x$loadings, digits)
+  shown[x$loadings == 0] <- NA
+  print(shown, na.print = "", quote = FALSE)
+  invisible(x)
+}
+
 # Print `lf_ekc` (`EKC`)
 # Updated 20.11.2026
 #' @export
@@ -196,7 +247,7 @@ summary.lf_ff <- function(object, ...)
 }
 
 # Print `lf_esem` (`ESEM`)
-# Updated 20.11.2026
+# Updated 10.12.2026
 #' @export
 print.lf_esem <- function(x, ...)
 {
@@ -205,7 +256,7 @@ print.lf_esem <- function(x, ...)
   lf_header("Exploratory Structural Equation Model")
 
   # Check for convergence
-  if(!is(x$model, "lavaan")){
+  if(!is(x$model, "lf_cfa")){
     cat("Model could not converge.\n")
     return(invisible(x))
   }
@@ -234,7 +285,7 @@ print.lf_esem <- function(x, ...)
 }
 
 # Summary `lf_esem`
-# Updated 20.11.2026
+# Updated 10.12.2026
 #' @export
 summary.lf_esem <- function(object, ...)
 {
@@ -243,10 +294,10 @@ summary.lf_esem <- function(object, ...)
   print.lf_esem(object)
 
   # All fit measures
-  if(is(object$model, "lavaan")){
+  if(is(object$model, "lf_cfa")){
     cat("\nFit measures:\n")
     print(unclass(object$fit))
-    cat("\nUse `lavaan::summary(<object>$model)` for parameter estimates\n")
+    cat("\nParameter estimates are in `<object>$model$parameters`\n")
   }
 
   # Return input invisibly
