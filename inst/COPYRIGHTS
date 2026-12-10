@@ -3,6 +3,11 @@ Copyright: 2019 David Blackman and Sebastiano Vigna (vigna@acm.org)
 License: CC0
 Comment: Dedicated to the public domain via CC0. No rights reserved. Modified by Alexander P. Christensen, 15 August 2023.
 
+Files: src/efa.c
+Copyright: 2026 Alexander P. Christensen
+License: CC0
+Comment: Dedicated to the public domain via CC0 (same terms as src/xoshiro.c). Exploratory factor analysis estimation used by `efa`. R/efa.R is not included and remains under the package license (GPL >= 3).
+
 Files: src/ziggurat.c
 Copyright: John Burkardt
 License: LGPL (>= 2)

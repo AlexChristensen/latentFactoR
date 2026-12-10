@@ -25,7 +25,7 @@ License: GPL (>= 3.0)
 Imports: car, EGAnet, fspe, ineq,
 	     lavaan, Matrix, methods, psych,
 	     rstudioapi, xgboost
-Suggests: ggplot2, scales
+Suggests: ggplot2, GPArotation, scales
 Copyright: See inst/COPYRIGHTS for details
 Encoding: UTF-8
 Config/roxygen2/version: 8.1.2

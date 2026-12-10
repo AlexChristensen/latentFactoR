@@ -9,6 +9,8 @@ extern SEXP r_xoshiro_uniform(SEXP n, SEXP r_seed);
 extern SEXP r_xoshiro_shuffle(SEXP r_vector, SEXP r_seed);
 extern SEXP r_xoshiro_weighted_shuffle(SEXP r_vector, SEXP r_prob, SEXP r_seed);
 extern SEXP r_xoshiro_shuffle_replace(SEXP r_vector, SEXP r_size, SEXP r_seed);
+extern SEXP r_efa(SEXP r_R, SEXP r_nf, SEXP r_method, SEXP r_h2, SEXP r_n,
+                  SEXP r_min_err, SEXP r_max_iter, SEXP r_factr);
 
 
 // Register native routine
@@ -43,6 +45,11 @@ static const R_CallMethodDef CallEntries[] = {
         "r_xoshiro_shuffle_replace",
         (DL_FUNC)&r_xoshiro_shuffle_replace,
          3
+    },
+    {
+        "r_efa",
+        (DL_FUNC)&r_efa,
+         8
     },
     {NULL, NULL, 0}
 

@@ -97,6 +97,29 @@ summary.lf_estimate <- function(object, ...)
 
 # Estimation functions ----
 
+# Print `lf_efa` (`efa`)
+# Updated 10.12.2026
+#' @export
+print.lf_efa <- function(x, digits = 3, cutoff = 0.1, ...)
+{
+  lf_header("Exploratory Factor Analysis")
+  cat(sprintf("%-24s%s\n", "Method:", x$method))
+  cat(sprintf("%-24s%s\n", "Rotation:", x$rotation))
+  cat(sprintf("%-24s%d\n", "Factors:", x$factors))
+  cat(sprintf("%-24s%s\n", "Converged:", x$converged))
+  cat("\nLoadings (absolute values below ", cutoff, " not shown):\n", sep = "")
+  shown <- round(x$loadings, digits)
+  shown[abs(x$loadings) < cutoff] <- NA
+  print(shown, na.print = "", quote = FALSE)
+  cat("\n")
+  print(round(x$variance, digits))
+  if(!is.null(x$Phi)){
+    cat("\nFactor correlations:\n")
+    print(round(x$Phi, digits))
+  }
+  invisible(x)
+}
+
 # Print `lf_ekc` (`EKC`)
 # Updated 20.11.2026
 #' @export

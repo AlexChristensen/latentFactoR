@@ -1,5 +1,12 @@
 Version 0.1.0
 
+o NEW: `efa()` performs exploratory factor analysis with the estimation in C
+  (`minres`, `uls`, `ols`, `old.min`, `wls`, `gls`, `ml`, `minchi`, `pa`, and
+  `alpha`, as in `psych::fa`) and rotations in R via `GPArotation`. Methods
+  that use uniquenesses are optimized with analytic gradients to the minimum
+  of their objective. The estimation is single-threaded: a multithreaded BLAS
+  is set to one thread while it runs and restored afterwards
+
 o CHANGE (BREAKING): `add_local_dependence` `add_residuals` (and
   `add_residuals_range`) are now standardized residual correlations (the
   correlation between the residuals after the factors are partialled out), as
