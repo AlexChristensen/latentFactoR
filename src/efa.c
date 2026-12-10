@@ -539,13 +539,23 @@ typedef struct {
   int previous, pinned;
 } efa_call;
 
+#ifndef _WIN32
+// dlsym() returns void *; copying the bytes avoids the object-to-function
+// pointer cast that ISO C (-Wpedantic) forbids. `fn` points at a function pointer.
+static void lookup_symbol(void *fn, const char *name)
+{
+  void *sym = dlsym(RTLD_DEFAULT, name);
+  memcpy(fn, &sym, sizeof sym);
+}
+#endif
+
 static SEXP efa_run(void *data)
 {
   efa_call *a = (efa_call *) data;
 #ifndef _WIN32
-  a->get = (int (*)(void)) dlsym(RTLD_DEFAULT, "openblas_get_num_threads");
-  a->set = (void (*)(int)) dlsym(RTLD_DEFAULT, "openblas_set_num_threads");
-  a->mkl = (int (*)(int)) dlsym(RTLD_DEFAULT, "MKL_Set_Num_Threads_Local");
+  lookup_symbol(&a->get, "openblas_get_num_threads");
+  lookup_symbol(&a->set, "openblas_set_num_threads");
+  lookup_symbol(&a->mkl, "MKL_Set_Num_Threads_Local");
   if (a->get && a->set) { a->previous = a->get(); a->set(1); }
   else if (a->mkl) a->previous = a->mkl(1);
   a->pinned = 1;

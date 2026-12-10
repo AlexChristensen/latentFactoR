@@ -45,7 +45,7 @@ version_conversion <- function(version)
 
 #' @noRd
 # All-purpose symmetric checker ----
-# Updated 03.02.2023
+# Updated 10.12.2026
 is_symmetric <- function(data){
 
   # Check for whether rows equal columns
@@ -62,8 +62,12 @@ is_symmetric <- function(data){
     transpose_matrix <- t(data_matrix) # ensures similar orientation
     upper_triangle <- transpose_matrix[lower.tri(transpose_matrix)]
 
-    # Check that all are equal
-    all_equal <- all(lower_triangle == upper_triangle, na.rm = TRUE)
+    # Check that all are equal (within floating point error, since
+    # matrix products can leave differences of ~1e-17 in correlation matrices)
+    all_equal <- all(
+      abs(lower_triangle - upper_triangle) <= sqrt(.Machine$double.eps),
+      na.rm = TRUE
+    )
 
   }else{
 
